@@ -36,9 +36,10 @@ const uid=()=>Math.random().toString(36).slice(2,9),D=s=>{const[a,b,c]=s.split('
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const today=()=>iso(new Date()),fmt=s=>D(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),daysTo=s=>Math.round((D(s)-D(today()))/864e5);
 if(!localStorage.rxminder&&localStorage.ourmeds){localStorage.rxminder=localStorage.ourmeds;if(localStorage.ourmedsgh)localStorage.rxmindergh=localStorage.ourmedsgh}
-let S=JSON.parse(localStorage.rxminder||'null')||{users:[{id:'a',name:'User1'},{id:'b',name:'User2'}],meds:[],doctors:[],pharmacies:[],updated:0};
+let S=JSON.parse(localStorage.rxminder||'null')||{users:[{id:'a',name:'User1',color:'#0f766e'},{id:'b',name:'User2',color:'#c2410c'}],meds:[],doctors:[],pharmacies:[],updated:0};
 let C=JSON.parse(localStorage.rxmindergh||'{}'),view='meds',fu='all',cal={y:new Date().getFullYear(),m:new Date().getMonth()},sel=null,tm,rf={u:[],d:[],p:[]};
-const us=()=>S.single?S.users.slice(0,1):S.users,bd=m=>S.single?'':`<span class="badge">${esc(un(m.user))}</span>`;
+const uc=id=>S.users.find(u=>u.id==id)?.color||(id=='b'?'#c2410c':'#0f766e'),cb=m=>S.single?'':`border-left:6px solid ${uc(m.user)}`;
+const us=()=>S.single?S.users.slice(0,1):S.users,bd=m=>S.single?'':`<span class="badge" style="border-color:${uc(m.user)};color:${uc(m.user)}">${esc(un(m.user))}</span>`;
 function toggle2(el){if(!el.checked&&S.meds.some(m=>m.user==S.users[1].id)){alert("Move or delete the second person's medications first.");el.checked=true;return}S.single=!el.checked;fu='all';rf.u=[];save();render()}
 const un=id=>S.users.find(u=>u.id==id)?.name||'?',setS=t=>$('#sync').textContent=t;
 function save(){S.updated=Date.now();localStorage.rxminder=JSON.stringify(S);clearTimeout(tm);if(C.token)tm=setTimeout(push,1500)}
@@ -79,7 +80,7 @@ dl(pdf(it),'rxminder-report.pdf')}
 // ---- views ----
 const info=m=>{const d=daysTo(m.refill),due=d<=m.remind,t=d<0?`overdue ${-d}d`:d==0?'due today':`in ${d}d`;return{d,due,t}};
 function card(m){const i=info(m),run=m.rate>0?Math.floor(m.supply/m.rate):null;
-return`<div class="card"><div class="row sp"><b>${esc(m.name)}</b>${bd(m)}</div>
+return`<div class="card" style="${cb(m)}"><div class="row sp"><b>${esc(m.name)}</b>${bd(m)}</div>
 <div class="mut">${esc(m.dose)}</div><div class="mut">${esc(m.doctor)}${m.doctor&&m.pharmacy?' · ':''}${esc(m.pharmacy)}</div>
 <div class="${i.d<0?'bad':i.due?'warn':''}">Refill ${fmt(m.refill)} (${i.t})</div>
 <div class="mut">Supply ${m.supply||'-'} · ${m.rate||'-'}/day${run?` · ≈${run} days per fill`:''} · remind ${m.remind}d before via ${m.mode=='ics'?'.ics':'app'}</div>
@@ -94,12 +95,12 @@ ${due.length?`<div class="banner">⚠️ ${due.length} refill${due.length>1?'s':
 ${l.map(card).join('')||'<p class="mut">No medications yet. Tap + Add.</p>'}`}
 function vCal(){const f=new Date(cal.y,cal.m,1),n=new Date(cal.y,cal.m+1,0).getDate(),ms=S.meds.filter(m=>{const d=D(m.refill);return d.getFullYear()==cal.y&&d.getMonth()==cal.m}).sort((a,b)=>a.refill.localeCompare(b.refill));
 let c='SMTWTFS'.split('').map(x=>`<div class="h">${x}</div>`).join('')+'<div></div>'.repeat(f.getDay());
-for(let d=1;d<=n;d++){const k=iso(new Date(cal.y,cal.m,d)),c2=ms.filter(m=>m.refill==k).length;c+=`<div class="d ${k==today()?'t':''} ${k==sel?'s':''}" onclick="sel='${k}';render()">${d}<span class="dot">${'●'.repeat(Math.min(c2,3))}</span></div>`}
+for(let d=1;d<=n;d++){const k=iso(new Date(cal.y,cal.m,d)),c2=ms.filter(m=>m.refill==k).slice(0,3);c+=`<div class="d ${k==today()?'t':''} ${k==sel?'s':''}" onclick="sel='${k}';render()">${d}<span class="dot">${c2.map(m=>`<span ${S.single?'':`style="color:${uc(m.user)}"`}>●</span>`).join('')}</span></div>`}
 const up=S.meds.filter(m=>m.refill>=today()).sort((a,b)=>a.refill.localeCompare(b.refill));const sl=sel?S.meds.filter(m=>m.refill==sel):[];
 return`<div class="card"><div class="row sp"><button class="b g" onclick="mv(-1)">‹</button><b>${f.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</b><button class="b g" onclick="mv(1)">›</button></div><div class="grid" style="margin-top:8px">${c}</div></div>
-${sel?`<h3>${fmt(sel)}</h3>${sl.map(m=>`<div class="card">${esc(m.name)} ${bd(m)}</div>`).join('')||'<p class="mut">Nothing due.</p>'}`:''}
-<h3>Upcoming refills</h3>${up.map(m=>`<div class="card row sp"><span>${esc(m.name)} ${bd(m)}</span><span class="${info(m).due?'warn':'mut'}">${fmt(m.refill)}</span></div>`).join('')||'<p class="mut">None.</p>'}
-${S.meds.some(m=>m.refill<today())?`<h3 class="bad">Overdue</h3>${S.meds.filter(m=>m.refill<today()).map(m=>`<div class="card">${esc(m.name)} — ${fmt(m.refill)}</div>`).join('')}`:''}`}
+${sel?`<h3>${fmt(sel)}</h3>${sl.map(m=>`<div class="card" style="${cb(m)}">${esc(m.name)} ${bd(m)}</div>`).join('')||'<p class="mut">Nothing due.</p>'}`:''}
+<h3>Upcoming refills</h3>${up.map(m=>`<div class="card row sp" style="${cb(m)}"><span>${esc(m.name)} ${bd(m)}</span><span class="${info(m).due?'warn':'mut'}">${fmt(m.refill)}</span></div>`).join('')||'<p class="mut">None.</p>'}
+${S.meds.some(m=>m.refill<today())?`<h3 class="bad">Overdue</h3>${S.meds.filter(m=>m.refill<today()).map(m=>`<div class="card" style="${cb(m)}">${esc(m.name)} — ${fmt(m.refill)}</div>`).join('')}`:''}`}
 function mv(d){cal.m+=d;if(cal.m<0){cal.m=11;cal.y--}if(cal.m>11){cal.m=0;cal.y++}render()}
 function chips(k,items){return items.map(([v,n])=>`<button class="chip ${rf[k].includes(v)?'on':''}" onclick="tg('${k}','${esc(v).replace(/'/g,"\\'")}')">${esc(n)}</button>`).join(' ')||'<span class="mut">none yet</span>'}
 function tg(k,v){const a=rf[k],i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);render()}
@@ -108,12 +109,12 @@ ${S.single?'':`<div class="mut">People</div><div class="row">${chips('u',S.users
 <div class="mut" style="margin-top:8px">Doctors</div><div class="row">${chips('d',S.doctors.map(x=>[x,x]))}</div>
 <div class="mut" style="margin-top:8px">Pharmacies</div><div class="row">${chips('p',S.pharmacies.map(x=>[x,x]))}</div>
 <button class="b" style="margin-top:12px" onclick="report()">Download PDF</button></div>`}
-const BUILD='261130-1500';
+const BUILD='261130-1743';
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');if(ms)setTimeout(()=>e.classList.remove('on'),ms)}
 async function refreshApp(){toast('Clearing cache and reloading from server…');
 try{const r=await navigator.serviceWorker?.getRegistrations();for(const x of r||[])await x.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}
 setTimeout(()=>location.reload(),1500)}
-function vSet(){return`<div class="row" style="justify-content:flex-end"><button class="build" onclick="refreshApp()" title="Tap to force refresh">${BUILD}</button></div><div class="card"><b>Users</b><label class="row"><input type="checkbox" style="width:auto" ${S.single?'':'checked'} onchange="toggle2(this)"> Track a second person</label>${us().map(u=>`<label>Name<input value="${esc(u.name)}" onchange="S.users.find(x=>x.id=='${u.id}').name=this.value||'User';save()"></label>`).join('')}</div>
+function vSet(){return`<div class="row" style="justify-content:flex-end"><button class="build" onclick="refreshApp()" title="Tap to force refresh">${BUILD}</button></div><div class="card"><b>Users</b><label class="row"><input type="checkbox" style="width:auto" ${S.single?'':'checked'} onchange="toggle2(this)"> Track a second person</label>${us().map(u=>`<label>Name<input value="${esc(u.name)}" onchange="S.users.find(x=>x.id=='${u.id}').name=this.value||'User';save()"></label><label>Color<input type="color" style="height:40px;padding:2px" value="${uc(u.id)}" onchange="S.users.find(x=>x.id=='${u.id}').color=this.value;save()"></label>`).join('')}</div>
 <div class="card"><b>GitHub storage</b><p class="mut">Private repo + fine-grained token with Contents read/write on that repo only. Token is kept on this device.</p>
 ${[['repo','Repo (owner/name)'],['branch','Branch (default main)'],['path','File path (default rxminder-data.json)'],['token','Token']].map(([k,n])=>`<label>${n}<input ${k=='token'?'type="password"':''} value="${esc(C[k]||'')}" onchange="C.${k}=this.value.trim();localStorage.rxmindergh=JSON.stringify(C)"></label>`).join('')}
 <div class="row"><button class="b" onclick="pull()">Sync now</button></div></div>
