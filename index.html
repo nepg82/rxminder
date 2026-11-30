@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OurMeds</title><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e"><link rel="icon" href="app-icons/app-icon-192.png">
+<style>
+:root{--bg:#f4f7f8;--card:#fff;--tx:#14202a;--mut:#5d6b76;--ac:#0f766e;--bd:#d8e0e5;--warn:#c2410c;--bad:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18222b;--tx:#e6edf2;--mut:#93a1ad;--ac:#2dd4bf;--bd:#2a3844;--warn:#fb923c;--bad:#f87171}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+header{padding:14px 16px 4px;display:flex;justify-content:space-between;align-items:center}h1{margin:0;font-size:22px;color:var(--ac)}
+main{padding:8px 12px;max-width:720px;margin:auto}nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;padding:14px 4px;background:none;border:0;color:var(--mut);font-size:14px}nav button.on{color:var(--ac);font-weight:700}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}.mut{color:var(--mut);font-size:14px}
+button.b,.chip{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}button.g{background:none;color:var(--ac);border:1px solid var(--ac)}
+@media(prefers-color-scheme:dark){button.b{color:#06201d}}
+.chip{background:none;color:var(--tx);border:1px solid var(--bd)}.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.badge{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:1px 8px;color:var(--mut)}
+.warn{color:var(--warn);font-weight:600}.bad{color:var(--bad);font-weight:600}
+label{display:block;margin:8px 0;font-size:14px;color:var(--mut)}input,select{width:100%;padding:9px;margin-top:3px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:16px}
+dialog{border:1px solid var(--bd);border-radius:14px;background:var(--card);color:var(--tx);width:min(92vw,520px);max-height:90vh}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.grid div{padding:8px 0;border-radius:8px;font-size:14px;min-height:44px}
+.grid .h{color:var(--mut);min-height:0}.grid .d{background:var(--bg);cursor:pointer}.grid .t{outline:2px solid var(--ac)}.grid .s{background:var(--ac);color:#fff}.dot{color:var(--warn);font-size:12px;display:block;line-height:8px}
+.build{background:none;border:0;color:var(--mut);font:12px ui-monospace,monospace;padding:4px 2px}
+#toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
+#toast.on{opacity:1}
+.banner{background:var(--warn);color:#fff;border-radius:10px;padding:10px;margin:10px 0}
+</style></head><body>
+<header><h1>💊 OurMeds</h1><span class="mut" id="sync"></span></header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9),D=s=>{const[a,b,c]=s.split('-');return new Date(+a,b-1,+c)};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>iso(new Date()),fmt=s=>D(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),daysTo=s=>Math.round((D(s)-D(today()))/864e5);
+let S=JSON.parse(localStorage.ourmeds||'null')||{users:[{id:'a',name:'His'},{id:'b',name:'Hers'}],meds:[],doctors:[],pharmacies:[],updated:0};
+let C=JSON.parse(localStorage.ourmedsgh||'{}'),view='meds',fu='all',cal={y:new Date().getFullYear(),m:new Date().getMonth()},sel=null,tm,rf={u:[],d:[],p:[]};
+const un=id=>S.users.find(u=>u.id==id)?.name||'?',setS=t=>$('#sync').textContent=t;
+function save(){S.updated=Date.now();localStorage.ourmeds=JSON.stringify(S);clearTimeout(tm);if(C.token)tm=setTimeout(push,1500)}
+// ---- GitHub sync ----
+const b64=s=>btoa(unescape(encodeURIComponent(s))),unb64=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
+const ghu=()=>`https://api.github.com/repos/${C.repo}/contents/${C.path||'ourmeds-data.json'}`;
+const ghh=()=>({Authorization:'Bearer '+C.token,Accept:'application/vnd.github+json'});
+async function remote(){const r=await fetch(`${ghu()}?ref=${C.branch||'main'}`,{headers:ghh()});if(r.status==404)return{sha:null};if(!r.ok)throw Error('GitHub '+r.status);const j=await r.json();return{sha:j.sha,data:JSON.parse(unb64(j.content))}}
+async function push(retry=1){if(!C.token||!C.repo)return;try{setS('Syncing…');const{sha}=await remote();
+const r=await fetch(ghu(),{method:'PUT',headers:ghh(),body:JSON.stringify({message:'OurMeds update',content:b64(JSON.stringify(S,null,1)),sha:sha||undefined,branch:C.branch||'main'})});
+if(!r.ok){if(retry&&(r.status==409||r.status==422))return push(0);throw Error('GitHub '+r.status)}setS('Synced ✓')}catch(e){setS('Sync failed')}}
+async function pull(){if(!C.token||!C.repo)return;try{setS('Syncing…');const{data}=await remote();
+if(data&&data.updated>S.updated){S=data;localStorage.ourmeds=JSON.stringify(S);setS('Synced ✓');render()}else if(data&&data.updated==S.updated)setS('Synced ✓');else await push()}catch(e){setS('Sync failed')}}
+// ---- ICS ----
+function ics(meds){const z=n=>String(n).padStart(2,'0'),st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+const ev=m=>{const d=D(m.refill),e=new Date(d);e.setDate(e.getDate()+1);const f=x=>iso(x).replace(/-/g,''),h=m.remind*24-9;
+return`BEGIN:VEVENT\r\nUID:${m.id}-${m.refill}@ourmeds\r\nDTSTAMP:${st}\r\nDTSTART;VALUE=DATE:${f(d)}\r\nDTEND;VALUE=DATE:${f(e)}\r\nSUMMARY:Refill due: ${m.name} (${un(m.user)})\r\nDESCRIPTION:${m.pharmacy||''} ${m.dose||''}\r\nBEGIN:VALARM\r\nTRIGGER:${h>=0?'-':''}PT${Math.abs(h)}H\r\nACTION:DISPLAY\r\nDESCRIPTION:Refill due soon: ${m.name}\r\nEND:VALARM\r\nEND:VEVENT\r\n`};
+const t='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//OurMeds//EN\r\n'+meds.map(ev).join('')+'END:VCALENDAR\r\n';
+dl(new Blob([t],{type:'text/calendar'}),meds.length==1?`refill-${meds[0].name}.ics`:'ourmeds-refills.ics')}
+function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+// ---- PDF (no libraries) ----
+function pdf(items){const W=612,H=792,M=54,pg=[[]];let y=H-M;const L=s=>String(s).replace(/[\\()]/g,'\\$&').replace(/[^\x20-\xff]/g,'?');
+for(const[t,s,b]of items){const lh=s*1.4,mx=Math.floor((W-2*M)/(s*(b?.56:.5)));let ls=[],c='';
+for(const w of String(t).split(' ')){if((c+' '+w).length>mx&&c){ls.push(c);c='    '+w}else c+=(c?' ':'')+w}ls.push(c);
+for(const l of ls){if(y-lh<M){pg.push([]);y=H-M}y-=lh;pg.at(-1).push(`BT /F${b?2:1} ${s} Tf ${M} ${y.toFixed(1)} Td (${L(l)}) Tj ET`)}}
+const o=[];o[1]='<< /Type /Catalog /Pages 2 0 R >>';o[2]=`<< /Type /Pages /Kids [${pg.map((_,i)=>`${5+2*i} 0 R`).join(' ')}] /Count ${pg.length} >>`;
+o[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';o[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+pg.forEach((p,i)=>{const c=p.join('\n');o[5+2*i]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6+2*i} 0 R >>`;o[6+2*i]=`<< /Length ${c.length} >>\nstream\n${c}\nendstream`});
+let out='%PDF-1.4\n',off=[];for(let k=1;k<o.length;k++){off[k]=out.length;out+=`${k} 0 obj\n${o[k]}\nendobj\n`}
+const x=out.length;out+=`xref\n0 ${o.length}\n0000000000 65535 f \n`+off.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${o.length} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+return new Blob([Uint8Array.from(out,c=>c.charCodeAt(0)&255)],{type:'application/pdf'})}
+function report(){const m=S.meds.filter(m=>(!rf.u.length||rf.u.includes(m.user))&&(!rf.d.length||rf.d.includes(m.doctor))&&(!rf.p.length||rf.p.includes(m.pharmacy)));
+if(!m.length)return alert('No medications match those filters.');
+const it=[['OurMeds - Medication List',18,1],['Generated '+new Date().toLocaleDateString()+'. Tracking list only; not medical advice.',9,0]];
+for(const u of S.users){const l=m.filter(x=>x.user==u.id).sort((a,b)=>a.name.localeCompare(b.name));if(!l.length)continue;it.push(['',8,0],[u.name,14,1]);
+l.forEach(x=>it.push([`${x.name}${x.dose?' - '+x.dose:''}`,11,1],[`Prescriber: ${x.doctor||'-'}   Pharmacy: ${x.pharmacy||'-'}`,10,0],[`Supply: ${x.supply||'-'}   Usage: ${x.rate||'-'}/day   Next refill: ${x.refill?fmt(x.refill):'-'}`,10,0],['',5,0]))}
+dl(pdf(it),'ourmeds-report.pdf')}
+// ---- views ----
+const info=m=>{const d=daysTo(m.refill),due=d<=m.remind,t=d<0?`overdue ${-d}d`:d==0?'due today':`in ${d}d`;return{d,due,t}};
+function card(m){const i=info(m),run=m.rate>0?Math.floor(m.supply/m.rate):null;
+return`<div class="card"><div class="row sp"><b>${esc(m.name)}</b><span class="badge">${esc(un(m.user))}</span></div>
+<div class="mut">${esc(m.dose)}</div><div class="mut">${esc(m.doctor)}${m.doctor&&m.pharmacy?' · ':''}${esc(m.pharmacy)}</div>
+<div class="${i.d<0?'bad':i.due?'warn':''}">Refill ${fmt(m.refill)} (${i.t})</div>
+<div class="mut">Supply ${m.supply||'-'} · ${m.rate||'-'}/day${run?` · ≈${run} days per fill`:''} · remind ${m.remind}d before via ${m.mode=='ics'?'.ics':'app'}</div>
+<div class="row" style="margin-top:8px"><button class="b g" onclick="edit('${m.id}')">Edit</button><button class="b g" onclick="refilled('${m.id}')">Refilled</button><button class="b g" onclick="ics([S.meds.find(x=>x.id=='${m.id}')])">📅 .ics</button></div></div>`}
+function render(){$('#nav').innerHTML=[['meds','Meds'],['cal','Calendar'],['rep','Report'],['set','Settings']].map(([k,n])=>`<button class="${view==k?'on':''}" onclick="view='${k}';render()">${n}</button>`).join('');
+$('#app').innerHTML=({meds:vMeds,cal:vCal,rep:vRep,set:vSet})[view]()}
+function vMeds(){const l=S.meds.filter(m=>fu=='all'||m.user==fu).sort((a,b)=>a.refill.localeCompare(b.refill));
+const due=l.filter(m=>info(m).due);
+return`<div class="row" style="margin:8px 0"><button class="chip ${fu=='all'?'on':''}" onclick="fu='all';render()">All</button>${S.users.map(u=>`<button class="chip ${fu==u.id?'on':''}" onclick="fu='${u.id}';render()">${esc(u.name)}</button>`).join('')}<button class="b" style="margin-left:auto" onclick="edit()">+ Add</button></div>
+${due.length?`<div class="banner">⚠️ ${due.length} refill${due.length>1?'s':''} due soon or overdue: ${due.map(m=>esc(m.name)).join(', ')}</div>`:''}
+${l.map(card).join('')||'<p class="mut">No medications yet. Tap + Add.</p>'}`}
+function vCal(){const f=new Date(cal.y,cal.m,1),n=new Date(cal.y,cal.m+1,0).getDate(),ms=S.meds.filter(m=>{const d=D(m.refill);return d.getFullYear()==cal.y&&d.getMonth()==cal.m}).sort((a,b)=>a.refill.localeCompare(b.refill));
+let c='SMTWTFS'.split('').map(x=>`<div class="h">${x}</div>`).join('')+'<div></div>'.repeat(f.getDay());
+for(let d=1;d<=n;d++){const k=iso(new Date(cal.y,cal.m,d)),c2=ms.filter(m=>m.refill==k).length;c+=`<div class="d ${k==today()?'t':''} ${k==sel?'s':''}" onclick="sel='${k}';render()">${d}<span class="dot">${'●'.repeat(Math.min(c2,3))}</span></div>`}
+const up=S.meds.filter(m=>m.refill>=today()).sort((a,b)=>a.refill.localeCompare(b.refill));const sl=sel?S.meds.filter(m=>m.refill==sel):[];
+return`<div class="card"><div class="row sp"><button class="b g" onclick="mv(-1)">‹</button><b>${f.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</b><button class="b g" onclick="mv(1)">›</button></div><div class="grid" style="margin-top:8px">${c}</div></div>
+${sel?`<h3>${fmt(sel)}</h3>${sl.map(m=>`<div class="card">${esc(m.name)} <span class="badge">${esc(un(m.user))}</span></div>`).join('')||'<p class="mut">Nothing due.</p>'}`:''}
+<h3>Upcoming refills</h3>${up.map(m=>`<div class="card row sp"><span>${esc(m.name)} <span class="badge">${esc(un(m.user))}</span></span><span class="${info(m).due?'warn':'mut'}">${fmt(m.refill)}</span></div>`).join('')||'<p class="mut">None.</p>'}
+${S.meds.some(m=>m.refill<today())?`<h3 class="bad">Overdue</h3>${S.meds.filter(m=>m.refill<today()).map(m=>`<div class="card">${esc(m.name)} — ${fmt(m.refill)}</div>`).join('')}`:''}`}
+function mv(d){cal.m+=d;if(cal.m<0){cal.m=11;cal.y--}if(cal.m>11){cal.m=0;cal.y++}render()}
+function chips(k,items){return items.map(([v,n])=>`<button class="chip ${rf[k].includes(v)?'on':''}" onclick="tg('${k}','${esc(v).replace(/'/g,"\\'")}')">${esc(n)}</button>`).join(' ')||'<span class="mut">none yet</span>'}
+function tg(k,v){const a=rf[k],i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);render()}
+function vRep(){return`<div class="card"><b>PDF report</b><p class="mut">Select any combination. Nothing selected in a group = all.</p>
+<div class="mut">People</div><div class="row">${chips('u',S.users.map(u=>[u.id,u.name]))}</div>
+<div class="mut" style="margin-top:8px">Doctors</div><div class="row">${chips('d',S.doctors.map(x=>[x,x]))}</div>
+<div class="mut" style="margin-top:8px">Pharmacies</div><div class="row">${chips('p',S.pharmacies.map(x=>[x,x]))}</div>
+<button class="b" style="margin-top:12px" onclick="report()">Download PDF</button></div>`}
+const BUILD='261130-1413';
+function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');if(ms)setTimeout(()=>e.classList.remove('on'),ms)}
+async function refreshApp(){toast('Clearing cache and reloading from server…');
+try{const r=await navigator.serviceWorker?.getRegistrations();for(const x of r||[])await x.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}
+setTimeout(()=>location.reload(),1500)}
+function vSet(){return`<div class="row" style="justify-content:flex-end"><button class="build" onclick="refreshApp()" title="Tap to force refresh">${BUILD}</button></div><div class="card"><b>Users</b>${S.users.map(u=>`<label>Name<input value="${esc(u.name)}" onchange="S.users.find(x=>x.id=='${u.id}').name=this.value||'User';save()"></label>`).join('')}</div>
+<div class="card"><b>GitHub storage</b><p class="mut">Private repo + fine-grained token with Contents read/write on that repo only. Token is kept on this device.</p>
+${[['repo','Repo (owner/name)'],['branch','Branch (default main)'],['path','File path (default ourmeds-data.json)'],['token','Token']].map(([k,n])=>`<label>${n}<input ${k=='token'?'type="password"':''} value="${esc(C[k]||'')}" onchange="C.${k}=this.value.trim();localStorage.ourmedsgh=JSON.stringify(C)"></label>`).join('')}
+<div class="row"><button class="b" onclick="pull()">Sync now</button></div></div>
+<div class="card"><b>Notifications</b><p class="mut">Checked when the app opens (PWAs can't reliably fire scheduled alerts). For guaranteed reminders, use .ics.</p><button class="b" onclick="Notification.requestPermission().then(()=>alert('Permission: '+Notification.permission))">Enable app notifications</button></div>`}
+// ---- med form ----
+function edit(id){const m=S.meds.find(x=>x.id==id)||{user:fu=='all'?S.users[0].id:fu,remind:7,mode:'ics',refill:today()};
+$('#dlg').innerHTML=`<form id="f" method="dialog"><b>${id?'Edit':'Add'} medication</b>
+<label>For<select name="user">${S.users.map(u=>`<option value="${u.id}" ${u.id==m.user?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>
+<label>Medication<input name="name" required value="${esc(m.name)}"></label><label>Dosage<input name="dose" value="${esc(m.dose)}" placeholder="10 mg, 1 tablet daily"></label>
+<label>Prescribing doctor<input name="doctor" list="dl" value="${esc(m.doctor)}"></label><datalist id="dl">${S.doctors.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+<label>Pharmacy<input name="pharmacy" list="pl" value="${esc(m.pharmacy)}"></label><datalist id="pl">${S.pharmacies.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+<label>Prescribed supply (units per fill)<input name="supply" type="number" min="0" step="any" value="${m.supply??''}"></label>
+<label>Usage rate (units per day)<input name="rate" type="number" min="0" step="any" value="${m.rate??''}"></label>
+<label>Next refill date<input name="refill" type="date" required value="${m.refill}"></label>
+<label>Remind me (days before)<input name="remind" type="number" min="0" value="${m.remind}"></label>
+<label>Reminder type<select name="mode"><option value="ics" ${m.mode=='ics'?'selected':''}>.ics calendar file</option><option value="app" ${m.mode=='app'?'selected':''}>App notification</option></select></label>
+<div class="row sp" style="margin-top:12px"><span>${id?`<button type="button" class="b g" onclick="del('${id}')">Delete</button>`:''}</span><span class="row"><button type="button" class="b g" onclick="$('#dlg').close()">Cancel</button><button class="b">Save</button></span></div></form>`;
+$('#dlg').showModal();$('#f').onsubmit=e=>{const o=Object.fromEntries(new FormData(e.target));['supply','rate','remind'].forEach(k=>o[k]=+o[k]||0);o.id=id||uid();
+o.doctor=o.doctor.trim();o.pharmacy=o.pharmacy.trim();if(o.doctor&&!S.doctors.includes(o.doctor))S.doctors.push(o.doctor);if(o.pharmacy&&!S.pharmacies.includes(o.pharmacy))S.pharmacies.push(o.pharmacy);
+const i=S.meds.findIndex(x=>x.id==o.id);i<0?S.meds.push(o):S.meds[i]=o;save();render();if(o.mode=='ics'&&confirm('Download .ics calendar reminder for this refill?'))ics([o])}}
+function del(id){if(confirm('Delete this medication?')){S.meds=S.meds.filter(m=>m.id!=id);save();$('#dlg').close();render()}}
+function refilled(id){const m=S.meds.find(x=>x.id==id),n=m.rate>0?Math.floor(m.supply/m.rate):+prompt('Days until next refill?',30);if(!n)return;
+const d=D(m.refill);d.setDate(d.getDate()+n);if(confirm(`Set next refill to ${fmt(iso(d))}?`)){m.refill=iso(d);save();render();if(m.mode=='ics'&&confirm('Download updated .ics?'))ics([m])}}
+// ---- notifications on open ----
+async function notify(){if(!('Notification' in window)||Notification.permission!='granted')return;const reg=await navigator.serviceWorker?.ready;
+for(const m of S.meds.filter(m=>m.mode=='app'&&info(m).due)){const k='n'+m.id+today();if(localStorage[k])continue;localStorage[k]=1;
+reg?.showNotification('Refill '+info(m).t,{body:`${m.name} for ${un(m.user)} (${fmt(m.refill)})`,icon:'app-icons/app-icon-192.png'})}}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();notify();pull();
+</script></body></html>
