@@ -4,7 +4,7 @@
 <title>RxMinder</title><link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f766e"><link rel="icon" href="app-icons/app-icon-192.png">
 <style>
-:root{--bg:#f4f7f8;--card:#fff;--tx:#14202a;--mut:#5d6b76;--ac:#0f766e;--bd:#d8e0e5;--warn:#c2410c;--bad:#b91c1c}
+:root{color-scheme:light dark;--bg:#f4f7f8;--card:#fff;--tx:#14202a;--mut:#5d6b76;--ac:#0f766e;--bd:#d8e0e5;--warn:#c2410c;--bad:#b91c1c}
 @media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18222b;--tx:#e6edf2;--mut:#93a1ad;--ac:#2dd4bf;--bd:#2a3844;--warn:#fb923c;--bad:#f87171}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
 header{padding:14px 16px 4px;display:flex;justify-content:space-between;align-items:center}h1{margin:0;font-size:22px;color:var(--ac)}
@@ -21,6 +21,11 @@ label{display:block;margin:8px 0;font-size:14px;color:var(--mut)}input,select{wi
 dialog{border:1px solid var(--bd);border-radius:14px;background:var(--card);color:var(--tx);width:min(92vw,520px);max-height:90vh}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.grid div{padding:8px 0;border-radius:8px;font-size:14px;min-height:44px}
 .grid .h{color:var(--mut);min-height:0}.grid .d{background:var(--bg);cursor:pointer}.grid .t{outline:2px solid var(--ac)}.grid .s{background:var(--ac);color:#fff}.dot{color:var(--warn);font-size:12px;display:block;line-height:8px}
+.sm{display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;cursor:pointer}.sm::-webkit-details-marker{display:none}
+.sm::after{content:'▾';color:var(--mut);margin-left:6px}details[open]>.sm::after{content:'▴'}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;align-items:start}.mgrid .card{margin:0}
+.two{display:grid;grid-template-columns:1fr;gap:12px}@media(min-width:800px){.two{grid-template-columns:minmax(320px,420px) 1fr}}
+main.wide{max-width:1100px}
 .build{background:none;border:0;color:var(--mut);font:12px ui-monospace,monospace;padding:4px 2px}
 #toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
 #toast.on{opacity:1}
@@ -37,7 +42,7 @@ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 const today=()=>iso(new Date()),fmt=s=>D(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),daysTo=s=>Math.round((D(s)-D(today()))/864e5);
 if(!localStorage.rxminder&&localStorage.ourmeds){localStorage.rxminder=localStorage.ourmeds;if(localStorage.ourmedsgh)localStorage.rxmindergh=localStorage.ourmedsgh}
 let S=JSON.parse(localStorage.rxminder||'null')||{users:[{id:'a',name:'User1',color:'#0f766e'},{id:'b',name:'User2',color:'#c2410c'}],meds:[],doctors:[],pharmacies:[],updated:0};
-let C=JSON.parse(localStorage.rxmindergh||'{}'),view='meds',fu='all',cal={y:new Date().getFullYear(),m:new Date().getMonth()},sel=null,tm,rf={u:[],d:[],p:[]};
+let C=JSON.parse(localStorage.rxmindergh||'{}'),view='meds',fu='all',cal={y:new Date().getFullYear(),m:new Date().getMonth()},sel=null,cardState={},dflt=matchMedia('(min-width:900px)').matches,mf={sort:'refill',d:'',p:''},tm,rf={u:[],d:[],p:[]};
 const uc=id=>S.users.find(u=>u.id==id)?.color||(id=='b'?'#c2410c':'#0f766e'),cb=m=>S.single?'':`border-left:6px solid ${uc(m.user)}`;
 const us=()=>S.single?S.users.slice(0,1):S.users,bd=m=>S.single?'':`<span class="badge" style="border-color:${uc(m.user)};color:${uc(m.user)}">${esc(un(m.user))}</span>`;
 function toggle2(el){if(!el.checked&&S.meds.some(m=>m.user==S.users[1].id)){alert("Move or delete the second person's medications first.");el.checked=true;return}S.single=!el.checked;fu='all';rf.u=[];save();render()}
@@ -79,28 +84,35 @@ l.forEach(x=>it.push([`${x.name}${x.dose?' - '+x.dose:''}`,11,1],[`Prescriber: $
 dl(pdf(it),'rxminder-report.pdf')}
 // ---- views ----
 const info=m=>{const d=daysTo(m.refill),due=d<=m.remind,t=d<0?`overdue ${-d}d`:d==0?'due today':`in ${d}d`;return{d,due,t}};
-function card(m){const i=info(m),run=m.rate>0?Math.floor(m.supply/m.rate):null;
-return`<div class="card" style="${cb(m)}"><div class="row sp"><b>${esc(m.name)}</b>${bd(m)}</div>
-<div class="mut">${esc(m.dose)}</div><div class="mut">${esc(m.doctor)}${m.doctor&&m.pharmacy?' · ':''}${esc(m.pharmacy)}</div>
-<div class="${i.d<0?'bad':i.due?'warn':''}">Refill ${fmt(m.refill)} (${i.t})</div>
+function card(m){const i=info(m),run=m.rate>0?Math.floor(m.supply/m.rate):null,o=cardState[m.id]??dflt,cl=i.d<0?'bad':i.due?'warn':'';
+return`<details class="card" style="${cb(m)}" ${o?'open':''} ontoggle="cardState['${m.id}']=this.open"><summary class="sm"><span><b>${esc(m.name)}</b> ${bd(m)}<div class="mut">${esc(m.dose)}</div></span><span class="${cl}" style="text-align:right">${fmt(m.refill)}<div class="mut ${cl}">${i.t}</div></span></summary>
+<div class="mut" style="margin-top:8px">${esc(m.doctor)}${m.doctor&&m.pharmacy?' · ':''}${esc(m.pharmacy)}</div>
 <div class="mut">Supply ${m.supply||'-'} · ${m.rate||'-'}/day${run?` · ≈${run} days per fill`:''} · remind ${m.remind}d before via ${m.mode=='ics'?'.ics':'app'}</div>
-<div class="row" style="margin-top:8px"><button class="b g" onclick="edit('${m.id}')">Edit</button><button class="b g" onclick="refilled('${m.id}')">Refilled</button><button class="b g" onclick="ics([S.meds.find(x=>x.id=='${m.id}')])">📅 .ics</button></div></div>`}
-function render(){$('#nav').innerHTML=[['meds','Meds'],['cal','Calendar'],['rep','Report'],['set','Settings']].map(([k,n])=>`<button class="${view==k?'on':''}" onclick="view='${k}';render()">${n}</button>`).join('');
+<div class="row" style="margin-top:8px"><button class="b g" onclick="edit('${m.id}')">Edit</button><button class="b g" onclick="refilled('${m.id}')">Refilled</button><button class="b g" onclick="ics([S.meds.find(x=>x.id=='${m.id}')])">📅 .ics</button></div></details>`}
+function xAll(v){dflt=v;cardState={};render()}
+function render(){$('#app').className=view=='meds'||view=='cal'?'wide':'';$('#nav').innerHTML=[['meds','Meds'],['cal','Calendar'],['rep','Report'],['set','Settings']].map(([k,n])=>`<button class="${view==k?'on':''}" onclick="view='${k}';render()">${n}</button>`).join('');
 $('#app').innerHTML=({meds:vMeds,cal:vCal,rep:vRep,set:vSet})[view]()}
-function vMeds(){const l=S.meds.filter(m=>fu=='all'||m.user==fu).sort((a,b)=>a.refill.localeCompare(b.refill));
+function vMeds(){const t=x=>x||'\uffff',R=(a,b)=>a.refill.localeCompare(b.refill),cmp={refill:R,name:(a,b)=>a.name.localeCompare(b.name),doctor:(a,b)=>t(a.doctor).localeCompare(t(b.doctor)),pharmacy:(a,b)=>t(a.pharmacy).localeCompare(t(b.pharmacy)),user:(a,b)=>S.users.findIndex(u=>u.id==a.user)-S.users.findIndex(u=>u.id==b.user)};
+const l=S.meds.filter(m=>(fu=='all'||m.user==fu)&&(!mf.d||m.doctor==mf.d)&&(!mf.p||m.pharmacy==mf.p)).sort((a,b)=>cmp[mf.sort](a,b)||R(a,b)||a.name.localeCompare(b.name));
+const op=(v,n,cur)=>`<option value="${esc(v)}" ${v==cur?'selected':''}>${esc(n)}</option>`,sx='style="flex:1;min-width:120px;width:auto"';
+const allOpen=l.length&&l.every(m=>cardState[m.id]??dflt);
+const ctl=`<div class="row" style="margin-bottom:8px"><select ${sx} onchange="mf.sort=this.value;render()">${[['refill','Sort: refill date'],['name','Sort: medication A–Z'],['doctor','Sort: doctor'],['pharmacy','Sort: pharmacy'],...(S.single?[]:[['user','Sort: person']])].map(([v,n])=>op(v,n,mf.sort)).join('')}</select>
+<select ${sx} onchange="mf.d=this.value;render()">${op('','All doctors',mf.d)}${S.doctors.map(x=>op(x,x,mf.d)).join('')}</select>
+<select ${sx} onchange="mf.p=this.value;render()">${op('','All pharmacies',mf.p)}${S.pharmacies.map(x=>op(x,x,mf.p)).join('')}</select></div>`;
 const due=l.filter(m=>info(m).due);
 const ch=S.single?'':`<button class="chip ${fu=='all'?'on':''}" onclick="fu='all';render()">All</button>${S.users.map(u=>`<button class="chip ${fu==u.id?'on':''}" onclick="fu='${u.id}';render()">${esc(u.name)}</button>`).join('')}`;
-return`<div class="row" style="margin:8px 0">${ch}<button class="b" style="margin-left:auto" onclick="edit()">+ Add</button></div>
+return`<div class="row" style="margin:8px 0">${ch}<button class="chip" style="margin-left:auto" onclick="xAll(${!allOpen})">${allOpen?'Collapse all':'Expand all'}</button><button class="b" onclick="edit()">+ Add</button></div>
+${ctl}
 ${due.length?`<div class="banner">⚠️ ${due.length} refill${due.length>1?'s':''} due soon or overdue: ${due.map(m=>esc(m.name)).join(', ')}</div>`:''}
-${l.map(card).join('')||'<p class="mut">No medications yet. Tap + Add.</p>'}`}
+${l.length?`<div class="mgrid">${l.map(card).join('')}</div>`:`<p class="mut">${S.meds.length?'No medications match these filters.':'No medications yet. Tap + Add.'}</p>`}`}
 function vCal(){const f=new Date(cal.y,cal.m,1),n=new Date(cal.y,cal.m+1,0).getDate(),ms=S.meds.filter(m=>{const d=D(m.refill);return d.getFullYear()==cal.y&&d.getMonth()==cal.m}).sort((a,b)=>a.refill.localeCompare(b.refill));
 let c='SMTWTFS'.split('').map(x=>`<div class="h">${x}</div>`).join('')+'<div></div>'.repeat(f.getDay());
 for(let d=1;d<=n;d++){const k=iso(new Date(cal.y,cal.m,d)),c2=ms.filter(m=>m.refill==k).slice(0,3);c+=`<div class="d ${k==today()?'t':''} ${k==sel?'s':''}" onclick="sel='${k}';render()">${d}<span class="dot">${c2.map(m=>`<span ${S.single?'':`style="color:${uc(m.user)}"`}>●</span>`).join('')}</span></div>`}
 const up=S.meds.filter(m=>m.refill>=today()).sort((a,b)=>a.refill.localeCompare(b.refill));const sl=sel?S.meds.filter(m=>m.refill==sel):[];
-return`<div class="card"><div class="row sp"><button class="b g" onclick="mv(-1)">‹</button><b>${f.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</b><button class="b g" onclick="mv(1)">›</button></div><div class="grid" style="margin-top:8px">${c}</div></div>
+return`<div class="two"><div class="card"><div class="row sp"><button class="b g" onclick="mv(-1)">‹</button><b>${f.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</b><button class="b g" onclick="mv(1)">›</button></div><div class="grid" style="margin-top:8px">${c}</div></div><div>
 ${sel?`<h3>${fmt(sel)}</h3>${sl.map(m=>`<div class="card" style="${cb(m)}">${esc(m.name)} ${bd(m)}</div>`).join('')||'<p class="mut">Nothing due.</p>'}`:''}
 <h3>Upcoming refills</h3>${up.map(m=>`<div class="card row sp" style="${cb(m)}"><span>${esc(m.name)} ${bd(m)}</span><span class="${info(m).due?'warn':'mut'}">${fmt(m.refill)}</span></div>`).join('')||'<p class="mut">None.</p>'}
-${S.meds.some(m=>m.refill<today())?`<h3 class="bad">Overdue</h3>${S.meds.filter(m=>m.refill<today()).map(m=>`<div class="card" style="${cb(m)}">${esc(m.name)} — ${fmt(m.refill)}</div>`).join('')}`:''}`}
+${S.meds.some(m=>m.refill<today())?`<h3 class="bad">Overdue</h3>${S.meds.filter(m=>m.refill<today()).map(m=>`<div class="card" style="${cb(m)}">${esc(m.name)} — ${fmt(m.refill)}</div>`).join('')}`:''}</div></div>`}
 function mv(d){cal.m+=d;if(cal.m<0){cal.m=11;cal.y--}if(cal.m>11){cal.m=0;cal.y++}render()}
 function chips(k,items){return items.map(([v,n])=>`<button class="chip ${rf[k].includes(v)?'on':''}" onclick="tg('${k}','${esc(v).replace(/'/g,"\\'")}')">${esc(n)}</button>`).join(' ')||'<span class="mut">none yet</span>'}
 function tg(k,v){const a=rf[k],i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);render()}
@@ -109,7 +121,7 @@ ${S.single?'':`<div class="mut">People</div><div class="row">${chips('u',S.users
 <div class="mut" style="margin-top:8px">Doctors</div><div class="row">${chips('d',S.doctors.map(x=>[x,x]))}</div>
 <div class="mut" style="margin-top:8px">Pharmacies</div><div class="row">${chips('p',S.pharmacies.map(x=>[x,x]))}</div>
 <button class="b" style="margin-top:12px" onclick="report()">Download PDF</button></div>`}
-const BUILD='261130-1743';
+const BUILD='261130-1800';
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');if(ms)setTimeout(()=>e.classList.remove('on'),ms)}
 async function refreshApp(){toast('Clearing cache and reloading from server…');
 try{const r=await navigator.serviceWorker?.getRegistrations();for(const x of r||[])await x.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}
