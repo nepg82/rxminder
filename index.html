@@ -5,7 +5,9 @@
 <meta name="theme-color" content="#0f766e"><link rel="icon" href="app-icons/app-icon-192.png">
 <style>
 :root{color-scheme:light dark;--bg:#f4f7f8;--card:#fff;--tx:#14202a;--mut:#5d6b76;--ac:#0f766e;--bd:#d8e0e5;--warn:#c2410c;--bad:#b91c1c}
-@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18222b;--tx:#e6edf2;--mut:#93a1ad;--ac:#2dd4bf;--bd:#2a3844;--warn:#fb923c;--bad:#f87171}}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10161c;--card:#18222b;--tx:#e6edf2;--mut:#93a1ad;--ac:#2dd4bf;--bd:#2a3844;--warn:#fb923c;--bad:#f87171}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10161c;--card:#18222b;--tx:#e6edf2;--mut:#93a1ad;--ac:#2dd4bf;--bd:#2a3844;--warn:#fb923c;--bad:#f87171}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
 header{padding:14px 16px 4px;display:flex;justify-content:space-between;align-items:center}h1{margin:0;font-size:22px;color:var(--ac)}
 main{padding:8px 12px;max-width:720px;margin:auto}nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
@@ -13,7 +15,8 @@ nav button{flex:1;padding:14px 4px;background:none;border:0;color:var(--mut);fon
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}.mut{color:var(--mut);font-size:14px}
 button.b,.chip{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}button.g{background:none;color:var(--ac);border:1px solid var(--ac)}
-@media(prefers-color-scheme:dark){button.b:not(.g){color:#06201d}}
+@media(prefers-color-scheme:dark){:root[data-theme=dark] button.b:not(.g){color:#06201d}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.b:not(.g){color:#06201d}}}
 .chip{background:none;color:var(--tx);border:1px solid var(--bd)}.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .badge{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:1px 8px;color:var(--mut)}
 .warn{color:var(--warn);font-weight:600}.bad{color:var(--bad);font-weight:600}
@@ -22,7 +25,7 @@ dialog{border:1px solid var(--bd);border-radius:14px;background:var(--card);colo
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.grid div{padding:8px 0;border-radius:8px;font-size:14px;min-height:44px}
 .grid .h{color:var(--mut);min-height:0}.grid .d{background:var(--bg);cursor:pointer}.grid .t{outline:2px solid var(--ac)}.grid .s{background:var(--ac);color:#fff}.dot{color:var(--warn);font-size:12px;display:block;line-height:8px}
 .sm{display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;cursor:pointer}.sm::-webkit-details-marker{display:none}
-.sm::after{content:'▾';color:var(--mut);margin-left:6px}details[open]>.sm::after{content:'▴'}
+/* .sm::before{content:'▸';color:var(--mut)}details[open]>.sm::before{content:'▾'}.sm>span:first-child{flex:1} */
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;align-items:start}.mgrid .card{margin:0}
 .two{display:grid;grid-template-columns:1fr;gap:12px}@media(min-width:800px){.two{grid-template-columns:minmax(320px,420px) 1fr}}
 main.wide{max-width:1100px}
@@ -30,12 +33,20 @@ main.wide{max-width:1100px}
 #toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
 #toast.on{opacity:1}
 .banner{background:var(--warn);color:#fff;border-radius:10px;padding:10px;margin:10px 0}
+.fbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);border:1px solid var(--bd);border-radius:10px;overflow:hidden;margin-bottom:8px}
+.fg{padding:6px 8px}
+.f1{background:color-mix(in srgb,var(--ac) 12%,var(--card))}
+.f2{background:color-mix(in srgb,#6366f1 12%,var(--card));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.fg label{margin:0 0 2px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.fg select{margin:0;padding:6px;font-size:14px;min-width:0}
 </style></head><body>
 <header><h1>💊 RxMinder</h1><span class="mut" id="sync"></span></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <dialog id="dlg"></dialog><div id="toast"></div>
 <script>
+document.documentElement.dataset.theme=localStorage.rxtheme||'';
+function setTheme(v){localStorage.rxtheme=v;document.documentElement.dataset.theme=v}
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9),D=s=>{const[a,b,c]=s.split('-');return new Date(+a,b-1,+c)};
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -96,9 +107,9 @@ function vMeds(){const t=x=>x||'\uffff',R=(a,b)=>a.refill.localeCompare(b.refill
 const l=S.meds.filter(m=>(fu=='all'||m.user==fu)&&(!mf.d||m.doctor==mf.d)&&(!mf.p||m.pharmacy==mf.p)).sort((a,b)=>cmp[mf.sort](a,b)||R(a,b)||a.name.localeCompare(b.name));
 const op=(v,n,cur)=>`<option value="${esc(v)}" ${v==cur?'selected':''}>${esc(n)}</option>`,sx='style="flex:1;min-width:120px;width:auto"';
 const allOpen=l.length&&l.every(m=>cardState[m.id]??dflt);
-const ctl=`<div class="row" style="margin-bottom:8px"><select ${sx} onchange="mf.sort=this.value;render()">${[['refill','Sort: refill date'],['name','Sort: medication A–Z'],['doctor','Sort: doctor'],['pharmacy','Sort: pharmacy'],...(S.single?[]:[['user','Sort: person']])].map(([v,n])=>op(v,n,mf.sort)).join('')}</select>
-<select ${sx} onchange="mf.d=this.value;render()">${op('','All doctors',mf.d)}${S.doctors.map(x=>op(x,x,mf.d)).join('')}</select>
-<select ${sx} onchange="mf.p=this.value;render()">${op('','All pharmacies',mf.p)}${S.pharmacies.map(x=>op(x,x,mf.p)).join('')}</select></div>`;
+const ctl=`<div class="fbar"><div class="fg f1"><label>Sort</label><select onchange="mf.sort=this.value;render()">${[['refill','Refill date'],['name','Medication A–Z'],['doctor','Doctor'],['pharmacy','Pharmacy'],...(S.single?[]:[['user','Person']])].map(([v,n])=>op(v,n,mf.sort)).join('')}</select></div>
+<div class="fg f2"><div><label>Doctors</label><select onchange="mf.d=this.value;render()">${op('','All',mf.d)}${S.doctors.map(x=>op(x,x,mf.d)).join('')}</select></div>
+<div><label>Pharmacies</label><select onchange="mf.p=this.value;render()">${op('','All',mf.p)}${S.pharmacies.map(x=>op(x,x,mf.p)).join('')}</select></div></div></div>`;
 const due=l.filter(m=>info(m).due);
 const ch=S.single?'':`<button class="chip ${fu=='all'?'on':''}" onclick="fu='all';render()">All</button>${S.users.map(u=>`<button class="chip ${fu==u.id?'on':''}" onclick="fu='${u.id}';render()">${esc(u.name)}</button>`).join('')}`;
 return`<div class="row" style="margin:8px 0">${ch}<button class="chip" style="margin-left:auto" onclick="xAll(${!allOpen})">${allOpen?'Collapse all':'Expand all'}</button><button class="b" onclick="edit()">+ Add</button></div>
@@ -127,6 +138,7 @@ async function refreshApp(){toast('Clearing cache and reloading from server…')
 try{const r=await navigator.serviceWorker?.getRegistrations();for(const x of r||[])await x.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}
 setTimeout(()=>location.reload(),1500)}
 function vSet(){return`<div class="row" style="justify-content:flex-end"><button class="build" onclick="refreshApp()" title="Tap to force refresh">${BUILD}</button></div><div class="card"><b>Users</b><label class="row"><input type="checkbox" style="width:auto" ${S.single?'':'checked'} onchange="toggle2(this)"> Track a second person</label>${us().map(u=>`<label>Name<input value="${esc(u.name)}" onchange="S.users.find(x=>x.id=='${u.id}').name=this.value||'User';save()"></label><label>Color<input type="color" style="height:40px;padding:2px" value="${uc(u.id)}" onchange="S.users.find(x=>x.id=='${u.id}').color=this.value;save()"></label>`).join('')}</div>
+<div class="card"><b>Appearance</b><label>Theme<select onchange="setTheme(this.value)"><option value="">Device</option><option value="light" ${localStorage.rxtheme=='light'?'selected':''}>Light</option><option value="dark" ${localStorage.rxtheme=='dark'?'selected':''}>Dark</option></select></label></div>
 <div class="card"><b>GitHub storage</b><p class="mut">Private repo + fine-grained token with Contents read/write on that repo only. Token is kept on this device.</p>
 ${[['repo','Repo (owner/name)'],['branch','Branch (default main)'],['path','File path (default rxminder-data.json)'],['token','Token']].map(([k,n])=>`<label>${n}<input ${k=='token'?'type="password"':''} value="${esc(C[k]||'')}" onchange="C.${k}=this.value.trim();localStorage.rxmindergh=JSON.stringify(C)"></label>`).join('')}
 <div class="row"><button class="b" onclick="pull()">Sync now</button></div></div>
