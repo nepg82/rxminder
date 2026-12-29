@@ -132,10 +132,11 @@ ${S.single?'':`<div class="mut">People</div><div class="row">${chips('u',S.users
 <div class="mut" style="margin-top:8px">Doctors</div><div class="row">${chips('d',S.doctors.map(x=>[x,x]))}</div>
 <div class="mut" style="margin-top:8px">Pharmacies</div><div class="row">${chips('p',S.pharmacies.map(x=>[x,x]))}</div>
 <button class="b" style="margin-top:12px" onclick="report()">Download PDF</button></div>`}
-const BUILD='261130-1800';
+const BUILD='261229-1200';
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');if(ms)setTimeout(()=>e.classList.remove('on'),ms)}
-async function refreshApp(){toast('Clearing cache and reloading from server…');
-try{const r=await navigator.serviceWorker?.getRegistrations();for(const x of r||[])await x.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}
+async function refreshApp(){try{if(!(await fetch('manifest.json?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(4000) })).ok)throw 0}catch(e){toast('No connection, not refreshed',2500);return}
+toast('Clearing cache and reloading from server…');
+try{const r=(await navigator.serviceWorker?.getRegistrations())?.filter(x=>x.scope===new URL('./',location.href).href);for(const x of r||[])await x.unregister();for(const k of await caches.keys())if(k.startsWith('rxminder-'))await caches.delete(k)}catch(e){}
 setTimeout(()=>location.reload(),1500)}
 function vSet(){return`<div class="row" style="justify-content:flex-end"><button class="build" onclick="refreshApp()" title="Tap to force refresh">${BUILD}</button></div><div class="card"><b>Users</b><label class="row"><input type="checkbox" style="width:auto" ${S.single?'':'checked'} onchange="toggle2(this)"> Track a second person</label>${us().map(u=>`<label>Name<input value="${esc(u.name)}" onchange="S.users.find(x=>x.id=='${u.id}').name=this.value||'User';save()"></label><label>Color<input type="color" style="height:40px;padding:2px" value="${uc(u.id)}" onchange="S.users.find(x=>x.id=='${u.id}').color=this.value;save()"></label>`).join('')}</div>
 <div class="card"><b>Appearance</b><label>Theme<select onchange="setTheme(this.value)"><option value="">Device</option><option value="light" ${localStorage.rxtheme=='light'?'selected':''}>Light</option><option value="dark" ${localStorage.rxtheme=='dark'?'selected':''}>Dark</option></select></label></div>
